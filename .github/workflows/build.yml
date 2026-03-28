@@ -1,0 +1,51 @@
+name: Canyon-Server-Builder
+
+on:
+  workflow_dispatch: # Allows you to manually trigger the build
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Canyon Source
+        uses: actions/checkout@v4
+        with:
+          repository: 'canyonmodded/canyon'
+          # CRUCIAL: Canyon requires submodules to pull Bukkit & CraftBukkit
+          submodules: recursive 
+          fetch-depth: 0
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17' # Canyon requires Java 8+, 17 is the safest modern standard
+
+      - name: Configure Git (Required for Patching)
+        run: |
+          # The Canyon build script uses "git am" to apply patches.
+          # It will crash if it doesn't have a dummy user configured.
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Apply Canyon Patches
+        run: |
+          chmod +x canyon
+          ./canyon p
+
+      - name: Compile the Server (Maven)
+        run: |
+          # This compiles Bukkit, CraftBukkit, and Canyon all together
+          mvn clean package
+
+      - name: Isolate the Server Jar
+        run: |
+          mkdir -p artifacts
+          # Finds the compiled jar, ignoring the API and source code jars
+          find Canyon-Server/target -maxdepth 1 -name "*.jar" -not -name "*-sources.jar" -not -name "*-javadoc.jar" -exec cp {} artifacts/canyon-server.jar \;
+
+      - name: Upload Finished Canyon Server
+        uses: actions/upload-artifact@v4
+        with:
+          name: canyon-server-jar
+          path: artifacts/canyon-server.jar
